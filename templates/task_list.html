@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<div class="top-bar">
+    <h3>Task List</h3>
+
+    <a href="/add/" class="btn btn-success">
+        Add Task
+    </a>
+</div>
+
+<table>
+
+    <thead>
+        <tr>
+            <th style="width:20%">Title</th>
+            <th style="width:35%">Description</th>
+            <th style="width:15%">Due Date</th>
+            <th style="width:30%">Status</th>
+        </tr>
+    </thead>
+
+    <tbody id="task-table-body">
+        <tr>
+            <td colspan="4" style="text-align:center; padding:20px;">
+                Loading Tasks...
+            </td>
+        </tr>
+    </tbody>
+
+</table>
+
+<script>
+    document.addEventListener('DOMContentLoaded', loadTasks);
+
+    async function loadTasks() {
+        try {
+            const response = await fetch('/api/tasks/');
+            if (!response.ok) throw new Error('Failed to fetch tasks');
+            const tasks = await response.json();
+            renderTasks(tasks);
+        } catch (error) {
+            console.error('Error:', error);
+            document.getElementById('task-table-body').innerHTML = `
+            <tr>
+                <td colspan="4" style="text-align:center; padding:20px; color: var(--danger);">
+                    Error loading tasks.
+                </td>
+            </tr>
+        `;
+        }
+    }
+
+    function renderTasks(tasks) {
+        const tbody = document.getElementById('task-table-body');
+        if (tasks.length === 0) {
+            tbody.innerHTML = `
+            <tr>
+                <td colspan="4" style="text-align:center; padding:20px;">
+                    No Tasks Available
+                </td>
+            </tr>
+        `;
+            return;
+        }
+
+        tbody.innerHTML = tasks.map(task => `
+        <tr id="task-${task.id}">
+            <td><strong>${task.title}</strong></td>
+            <td class="description">${task.description || ''}</td>
+            <td>${task.due_date || 'N/A'}</td>
+            <td>
+                <div class="status-container">
+                    <span id="status-badge-${task.id}" class="status-badge ${task.status.toLowerCase()}">
+                        ${task.status}
+                    </span>
+                    <div class="status-btn">
+                        <button onclick="updateStatus(${task.id}, '${task.status}')" 
+                                id="status-btn-${task.id}"
+                                class="btn ${task.status === 'Pending' ? 'btn-success' : 'btn-danger'} btn-small">
+                            Mark ${task.status === "Pending" ? 'Complete' : 'Pending'}
+                        </button>
+                        <button onclick="deleteTask(${task.id})" class="btn btn-danger btn-small">
+                            Delete
+                        </button>
+                    </div>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+    }
+
+    async function updateStatus(taskId, currentStatus) {
+        const newStatus = currentStatus === 'Pending' ? 'Completed' : 'Pending';
+        try {
+            const response = await fetch(`/api/tasks/${taskId}/update/`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({ status: newStatus })
+            });
+
+            if (response.ok) {
+                loadTasks();
+            } else {
+                alert('Failed to update status');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+        }
+    }
+
+    async function deleteTask(taskId) {
+        if (!confirm('Are you sure you want to delete this task?')) return;
+
+        try {
+            const response = await fetch(`/api/tasks/${taskId}/delete/`, {
+                method: 'DELETE',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken')
+                }
+            });
+
+            if (response.ok) {
+                document.getElementById(`task-${taskId}`).remove();
+                // Re-check if empty
+                if (document.getElementById('task-table-body').children.length === 0) {
+                    renderTasks([]);
+                }
+            } else {
+                alert('Failed to delete task');
+            }
+        } catch (error) {
+            console.error('Error:', error);
+        }
+    }
+
+    // Helper to get CSRF token
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+</script>
+
+{% endblock %}
